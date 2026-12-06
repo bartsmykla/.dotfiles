@@ -12,7 +12,7 @@ let
     type = "github";
     owner = "NousResearch";
     repo = "hermes-agent";
-    rev = "a428f5344f777ccafe389c79d5b09384abef1437"; # v0.23.5
+    rev = "a6d60eda2aa6d0bf59189a79647ca8e35600a141"; # v0.23.6
   };
 in
 {
