@@ -12,7 +12,7 @@ go = "1.27.2"
 # golt ships a golangci-lint binary - see disable_tools in mise.nix
 "github:smykla-skalski/golt" = "2.15.0-golt.1"
 "go:mvdan.cc/gofumpt" = "0.12.0"
-"npm:markdownlint-cli2" = "0.23.3"
+"npm:markdownlint-cli2" = "0.24.2"
 pnpm = "10.34.9"
 ruff = "0.17.0"
 ruby = "4.0.7"
