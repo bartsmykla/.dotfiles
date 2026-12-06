@@ -129,7 +129,6 @@ in
     actionlint          # GitHub Actions workflow linter
     # cfn-lint - Python package, consider pipx
     # commitlint - npm package, consider via nodePackages
-    hadolint            # Dockerfile linter
     # swiftlint - not in nixpkgs for darwin, keep in Homebrew
     # vale - prose linter, not in nixpkgs
     yamllint            # YAML linter

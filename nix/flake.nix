@@ -165,8 +165,13 @@
 
                 # Suppress "Last login" message
                 home.file.".hushlogin".text = "";
-                # Add af package from flake input
-                home.packages = [af.packages.${system}.default];
+                # nixpkgs' cargo setup hook now sets AWS_LC_SYS_USE_SYSTEM=1, so aws-lc-sys
+                # needs a system aws-lc. Drop the override once af's flake adds aws-lc itself.
+                home.packages = [
+                  (af.packages.${system}.default.overrideAttrs (old: {
+                    buildInputs = old.buildInputs ++ [hmPkgs.aws-lc];
+                  }))
+                ];
               }
             ];
         };
