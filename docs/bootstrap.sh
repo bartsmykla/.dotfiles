@@ -211,6 +211,7 @@ setup_age_key() {
     echo "then press Ctrl-D (without pressing Enter first):"
 
     local key_content
+    # shellcheck disable=SC2311  # trim only expands parameters and cannot fail
     key_content=$(trim "$(cat)")
 
     if [[ ! "${key_content}" =~ ^AGE-SECRET-KEY- ]]; then
