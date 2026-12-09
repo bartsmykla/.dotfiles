@@ -7,10 +7,25 @@
 # a lock makes parallel callers wait for that one login instead of each
 # opening a page. okta-aws-cli hides its errors in process-credentials mode
 # (an empty answer, exit 0), so the login runs in env-var mode, which reports
-# them. When Okta refuses the activated token for the AWS app, okta-aws-cli
-# calls it stale and opens another page; the login stops there instead. A
-# failed login is printed and blocks new pages for two minutes, so a retry
-# loop cannot flood the browser. OKTA_AWS_CACHED_FORCE=1 skips that.
+# them.
+#
+# An AWS app whose sign-on policy re-authenticates after a set time refuses a
+# token whose browser session signed in earlier than that ("The application's
+# assurance requirements are not met by the 'subject_token'"), and
+# okta-aws-cli calls every such refusal a stale token. A device page alone
+# never asks for a new sign-in, because the okta-aws-cli app's own policy is
+# met. So on a refusal the login runs once more and opens the device page and
+# then the AWS app's tile: signing in on the tile meets the app's policy, and
+# the device page approved after it gets a token the app accepts. A second
+# refusal stops the login. A failed login is printed and blocks new pages for
+# two minutes, so a retry loop cannot flood the browser.
+# OKTA_AWS_CACHED_FORCE=1 skips that.
+
+if [[ "${1:-}" == --open-step-up ]]; then
+  open "$3"
+  open "$2"
+  exit 0
+fi
 
 cache="${XDG_CACHE_HOME:-$HOME/.cache}/okta-aws"
 umask 077
@@ -42,10 +57,22 @@ fi
 
 args=()
 duration=3600
+org=""
+app=""
 while (($# > 0)); do
   case "$1" in
   --format) shift ;;
   --format=*) ;;
+  --org-domain)
+    org=$2
+    args+=("$1" "$2")
+    shift
+    ;;
+  --aws-acct-fed-app-id)
+    app=$2
+    args+=("$1" "$2")
+    shift
+    ;;
   --aws-session-duration)
     duration=$2
     args+=("$1" "$2")
@@ -61,27 +88,38 @@ while (($# > 0)); do
 done
 args+=(--format env-var)
 
-started=$(date +%s)
 errors="$cache/$key.err"
 answer="$cache/$key.out"
-okta-aws-cli "${args[@]}" >"$answer" 2>"$errors" &
-login=$!
-tail -n +1 -f "$errors" >&2 &
-echoing=$!
-refused=""
-while kill -0 "$login" 2>/dev/null; do
-  if grep -q 'appears to be stale' "$errors"; then
-    refused=1
-    kill "$login" 2>/dev/null || true
-    break
-  fi
-  sleep 1
-done
-status=0
-wait "$login" || status=$?
-kill "$echoing" 2>/dev/null || true
-output=$(cat "$answer")
-rm -f "$answer"
+
+run_login() {
+  started=$(date +%s)
+  okta-aws-cli "$@" >"$answer" 2>"$errors" &
+  login=$!
+  tail -n +1 -f "$errors" >&2 &
+  echoing=$!
+  refused=""
+  while kill -0 "$login" 2>/dev/null; do
+    if grep -q 'appears to be stale' "$errors"; then
+      refused=1
+      kill "$login" 2>/dev/null || true
+      break
+    fi
+    sleep 1
+  done
+  status=0
+  wait "$login" || status=$?
+  kill "$echoing" 2>/dev/null || true
+  output=$(cat "$answer")
+  rm -f "$answer"
+}
+
+run_login "${args[@]}"
+tile=""
+if [[ -n "$refused" && -n "$org" && -n "$app" ]]; then
+  tile="https://$org/home/amazon_aws/$app/272"
+  echo "okta-aws-cached: the AWS app wants a newer Okta sign-in than this browser session has. Sign in on the AWS app tab first, then approve the device page." >&2
+  run_login "${args[@]}" --open-browser-command "$0 --open-step-up $tile"
+fi
 
 value() {
   sed -n "s/^export $1=//p" <<<"$output" | tr -d "\"'"
@@ -92,9 +130,12 @@ secret=$(value AWS_SECRET_ACCESS_KEY)
 token=$(value AWS_SESSION_TOKEN)
 if [[ "$status" -ne 0 || -z "$id" || -z "$secret" || -z "$token" ]]; then
   {
-    if [[ -n "$refused" ]]; then
-      echo "Okta activated the device but refused its token for the AWS app, which okta-aws-cli takes for a stale token and answers with a new page, so the login stopped there."
-      echo "The usual cause is the app's sign-in policy: approve the page in a browser that signed in to Okta with MFA recently."
+    if [[ -n "$refused" && -n "$tile" ]]; then
+      echo "Okta refused the token for the AWS app again after the sign-in on its tile ($tile)."
+      echo "Sign in on that tile, then approve the next device page, or run okta-aws-cli with --debug-api-calls to read Okta's reason."
+    elif [[ -n "$refused" ]]; then
+      echo "Okta refused the token for the AWS app, and without --org-domain and --aws-acct-fed-app-id there is no tile to sign in on."
+      echo "Sign in to the AWS app in the browser, then try again."
     else
       echo "okta-aws-cli exited $status without credentials:"
       grep -i -m 5 'error' "$errors" || tail -n 10 "$errors"
