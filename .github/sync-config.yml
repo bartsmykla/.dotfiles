@@ -38,17 +38,6 @@ sync:
           nix:
             enabled: true
 
-          # Custom managers for nix files (dotfiles-specific)
-          customManagers:
-            - customType: "regex"
-              datasourceTemplate: "github-releases"
-              depNameTemplate: "NousResearch/hermes-agent"
-              description: "Update the pinned Hermes Agent release and its commit in nix"
-              extractVersionTemplate: "^(?<version>v\\d+\\.\\d+\\.\\d+)$"
-              managerFilePatterns: ["/^nix/modules/home/hermes\\.nix$/"]
-              matchStrings:
-                - "rev = \"(?<currentDigest>[a-f0-9]{40})\"; # (?<currentValue>v[0-9][^\\s]*)"
-
           # Dotfiles-specific package rules (appended to org defaults)
           packageRules:
             - addLabels: ["mise"]

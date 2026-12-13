@@ -207,8 +207,6 @@ in
       source "$HOMEBREW_PREFIX/share/google-cloud-sdk/path.fish.inc"
     end
 
-    # The Hermes Agent installer (hermes.nix) looks for this call and would
-    # otherwise append its own PATH line to the read-only config.fish.
     # Keep it in fish_user_paths, not --path: fish puts fish_user_paths
     # first on every rebuild, which would put /opt/homebrew/bin/brew ahead
     # of the ~/.local/bin/brew token shim in a long-running shell.
