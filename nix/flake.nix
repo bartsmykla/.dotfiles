@@ -39,6 +39,32 @@
     # Username with special characters needs careful handling
     username = "bart.smykla@konghq.com";
 
+    # libtmux 0.70.0 tests fail in the darwin nix sandbox: the build dir makes
+    # socket paths longer than the 103 byte limit, /tmp resolves to
+    # /private/tmp, and the hanging-binary tests find no child pids. Drop this
+    # once nixpkgs disables them upstream.
+    libtmuxOverlay = final: prev: {
+      pythonPackagesExtensions =
+        prev.pythonPackagesExtensions
+        ++ [
+          (pyFinal: pyPrev: {
+            libtmux = pyPrev.libtmux.overridePythonAttrs (old: {
+              disabledTests =
+                (old.disabledTests or [])
+                ++ [
+                  "test_tmux_cmd_timeout_kills_and_reaps_hanging_binary"
+                  "test_long_symlinked_tmpdir_is_measured_after_resolving"
+                  "test_unusable_tmux_tmpdir_falls_back_to_tmp"
+                  "test_server_context_manager_spares_the_default_socket"
+                  "test_server_sessions_missing_socket_returns_empty"
+                  "test_wedged_server_is_alive_returns_false_quietly"
+                  "test_wedged_server_raises_command_timeout_instead_of_empty"
+                ];
+            });
+          })
+        ];
+    };
+
     # Shared Home Manager module imports (DRY principle)
     homeModules = [
       sops-nix.homeManagerModules.sops
@@ -101,18 +127,7 @@
           users.users.${username}.uid = 501;
         }
 
-        # Overlays: relax tmuxp Python deps
-        ({pkgs, ...}: {
-          nixpkgs.overlays = [
-            (final: prev: {
-              # tmuxp 1.56.0 pins libtmux~=0.47.0 but nixpkgs has 0.53.x
-              tmuxp = prev.tmuxp.overridePythonAttrs (old: {
-                nativeBuildInputs = (old.nativeBuildInputs or []) ++ [prev.python3Packages.pythonRelaxDepsHook];
-                pythonRelaxDeps = ["libtmux"];
-              });
-            })
-          ];
-        })
+        {nixpkgs.overlays = [libtmuxOverlay];}
 
         # The user environment is the standalone homeConfigurations.home-bart
         # below, not a darwin module. Both built the same package set into two
@@ -132,15 +147,7 @@
         hmPkgs = import nixpkgs {
           system = "aarch64-darwin";
           config.allowUnfree = true;
-          overlays = [
-            (final: prev: {
-              # tmuxp 1.56.0 pins libtmux~=0.47.0 but nixpkgs has 0.53.x
-              tmuxp = prev.tmuxp.overridePythonAttrs (old: {
-                nativeBuildInputs = (old.nativeBuildInputs or []) ++ [prev.python3Packages.pythonRelaxDepsHook];
-                pythonRelaxDeps = ["libtmux"];
-              });
-            })
-          ];
+          overlays = [libtmuxOverlay];
         };
         envUser = builtins.getEnv "USER";
         envHome = builtins.getEnv "HOME";
